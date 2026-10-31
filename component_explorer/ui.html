@@ -1,0 +1,1193 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Component explorer</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --paper: #f2f5f7;
+    --surface: #ffffff;
+    --ink: #101b24;
+    --ink-2: #596b79;
+    --rule: #d7dfe6;
+    --accent: #0b5fa5;
+    --accent-soft: #e3eef8;
+    --marker: #b02e63;
+
+    --component-fg: #4b3bbd;
+    --component-bg: #eeebfb;
+    --property-fg: #1a6b4f;
+    --property-bg: #e2f2ea;
+    --property-off-fg: #a33a1e;
+    --property-off-bg: #fbe7e1;
+    --flag-fg: #8a5512;
+    --flag-bg: #fbefdb;
+    --loader-fg: #8f3a6b;
+    --loader-bg: #fae9f1;
+    --gnat-fg: #0b5fa5;
+    --gnat-bg: #e3eef8;
+    --gnarl-fg: #0d6e6e;
+    --gnarl-bg: #ddefef;
+    --other-fg: #55606b;
+    --other-bg: #e8ecef;
+    --empty-fg: #9a7c14;
+    --missing-fg: #a33a1e;
+
+    --sans: "IBM Plex Sans", ui-sans-serif, system-ui, sans-serif;
+    --mono: "IBM Plex Mono", ui-monospace, "JetBrains Mono", monospace;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body {
+    margin: 0; background: var(--paper); color: var(--ink);
+    font: 400 13px/1.55 var(--sans);
+    -webkit-font-smoothing: antialiased;
+  }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+  header {
+    display: flex; align-items: baseline; gap: 20px;
+    padding: 10px 18px; background: var(--surface);
+    border-bottom: 1px solid var(--rule);
+  }
+  header h1 {
+    margin: 0; font: 600 15px/1 var(--mono); letter-spacing: -0.01em;
+  }
+  header h1 span { color: var(--ink-2); font-weight: 400; }
+  nav { display: flex; gap: 4px; margin-left: 6px; }
+  nav button {
+    background: none; border: none; border-radius: 6px;
+    padding: 5px 10px; font: 500 13px var(--sans); color: var(--ink-2);
+    cursor: pointer;
+  }
+  nav button:hover { background: var(--paper); color: var(--ink); }
+  nav button[aria-selected="true"] { background: var(--accent-soft); color: var(--accent); }
+  #status { margin-left: auto; color: var(--ink-2); font: 400 12px var(--mono); }
+
+  main { display: none; height: calc(100vh - 45px); }
+  main[data-active="true"] { display: grid; gap: 1px; background: var(--rule); }
+  #targets-view, #components-view { grid-template-columns: 290px minmax(0, 1fr) 32px; }
+  body[data-inspector="open"] #targets-view,
+  body[data-inspector="open"] #components-view {
+    grid-template-columns: 290px minmax(0, 1.1fr) minmax(0, 1fr);
+  }
+  .col.inspector { overflow: hidden; }
+  .col.inspector > *:not(.rail) { display: none; }
+  body[data-inspector="open"] .col.inspector { overflow: auto; }
+  body[data-inspector="open"] .col.inspector > *:not(.rail) { display: block; }
+  body[data-inspector="open"] .col > .rail { display: none; }
+  .col > .rail {
+    display: block; width: 100%; height: 100%; padding: 12px 0;
+    background: none; border: none; cursor: pointer; color: var(--ink-2);
+    writing-mode: vertical-rl; font: 500 12px var(--sans); letter-spacing: .02em;
+  }
+  .col > .rail:hover { background: var(--paper); color: var(--accent); }
+  h2 .fold { float: right; padding: 1px 6px; font-size: 11px; }
+  #build-view { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+
+  .col { background: var(--surface); overflow: auto; padding: 0 0 24px; }
+  .col > * { padding-left: 14px; padding-right: 14px; }
+  .colhead {
+    position: sticky; top: 0; z-index: 2; background: var(--surface);
+    border-bottom: 1px solid var(--rule); padding-top: 10px; padding-bottom: 10px;
+  }
+  .colhead h2 { margin: 0 0 6px; font: 600 12px var(--sans); }
+  .colhead p { margin: 0; color: var(--ink-2); font-size: 12px; }
+  h3 {
+    margin: 18px 0 6px; font: 600 12px var(--sans); color: var(--ink);
+    border-bottom: 1px solid var(--rule); padding-bottom: 4px;
+  }
+  h4 { margin: 12px 0 4px; font: 600 11px var(--sans); color: var(--ink-2); }
+  .detail-title {
+    margin: 4px 0 0; font: 600 20px var(--sans); color: var(--component-fg);
+    overflow-wrap: anywhere;
+  }
+  h4 select { width: auto; margin-left: 6px; font-weight: 400; }
+
+  input, select, button.action {
+    font: 400 13px var(--sans); color: var(--ink);
+    background: var(--surface); border: 1px solid var(--rule);
+    border-radius: 6px; padding: 5px 8px; width: 100%;
+  }
+  input::placeholder { color: #93a1ac; }
+  button.action { width: auto; cursor: pointer; font-weight: 500; }
+  button.action:hover { border-color: var(--accent); color: var(--accent); }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  button.primary:hover { background: #0a5290; color: #fff; }
+  .toolbar { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin: 10px 0; }
+  label.inline-check { display: flex; align-items: center; gap: 5px; font-size: 12.5px;
+    color: var(--ink-2); white-space: nowrap; }
+  label.inline-check input { width: auto; margin: 0; }
+
+  .row {
+    display: flex; align-items: baseline; gap: 8px;
+    padding: 4px 8px; margin: 0 -8px; border-radius: 6px; cursor: pointer;
+  }
+  .row:hover { background: var(--paper); }
+  .row[aria-current="true"] { background: var(--accent-soft); }
+  .row .count { margin-left: auto; color: var(--ink-2); font: 400 11px var(--mono); }
+  .mono, code { font-family: var(--mono); }
+  .dim { color: var(--ink-2); }
+  .marker { color: var(--marker); font-weight: 600; }
+  .missing { color: var(--missing-fg); }
+  .unit { font: 400 12px var(--mono); color: #6b5aa8; }
+
+  .chip {
+    display: inline-flex; align-items: center; gap: 5px;
+    border-radius: 5px; padding: 1px 7px; margin: 0 4px 4px 0;
+    font: 500 12px var(--sans); background: var(--other-bg); color: var(--other-fg);
+    border: none; cursor: default;
+  }
+  .chip.component { background: var(--component-bg); color: var(--component-fg); }
+  .chip.property  { background: var(--property-bg);  color: var(--property-fg); }
+  .chip.property.off { background: var(--property-off-bg); color: var(--property-off-fg); }
+  .chip .val { font-family: var(--mono); font-weight: 400; opacity: .8; }
+  .chip.flag      { background: var(--flag-bg);      color: var(--flag-fg);
+                    font-family: var(--mono); font-weight: 400; }
+  .chip.gnat      { background: var(--gnat-bg);      color: var(--gnat-fg); }
+  .chip.gnarl     { background: var(--gnarl-bg);     color: var(--gnarl-fg); }
+  .chip.slot      { background: var(--paper); color: var(--ink-2); font-family: var(--mono); }
+  .chip.loader    { background: var(--loader-bg); color: var(--loader-fg); }
+  .chip.cond      { background: var(--paper); color: var(--ink-2); }
+  .empty-note { color: var(--empty-fg); font-size: 11.5px; }
+  button.chip { cursor: pointer; }
+  button.chip:hover { filter: brightness(0.96); }
+  .chip .x { border: none; background: none; padding: 0; cursor: pointer;
+             color: inherit; opacity: .55; font-size: 13px; line-height: 1; }
+  .chip .x:hover { opacity: 1; }
+
+  table { border-collapse: collapse; width: 100%; font-size: 12.5px; }
+  th, td { text-align: left; padding: 4px 8px 4px 0; vertical-align: top; }
+  th { position: sticky; top: 0; background: var(--surface); color: var(--ink-2);
+       font-weight: 500; border-bottom: 1px solid var(--rule); z-index: 1; }
+  tbody tr { border-bottom: 1px solid #eef2f5; cursor: pointer; }
+  tbody tr:hover { background: var(--paper); }
+
+  .tree details { margin-left: 12px; border-left: 1px solid var(--rule); padding-left: 8px; }
+  .tree > details, .tree > .leaf { margin-left: 0; border-left: none; padding-left: 0; }
+  summary { cursor: pointer; }
+  #source-fold > summary, #profile-fold > summary { color: var(--ink-2); padding: 2px 0; }
+  table.flags td { border-bottom: 1px solid #eef2f5; padding-top: 5px; padding-bottom: 5px; }
+  table.flags tbody tr { cursor: default; }
+  table.flags tbody tr:hover { background: none; }
+  .tree summary { cursor: pointer; list-style: none; }
+  .tree summary::before { content: "▾"; color: var(--ink-2); margin-right: 4px; font-size: 10px; }
+  .tree details:not([open]) > summary::before { content: "▸"; }
+  .tree .leaf { padding-left: 14px; }
+  .tree .dim { margin-left: 6px; font-size: 11px; }
+  #target-list details { margin-left: 8px; }
+  #target-list > details { margin-left: 0; }
+  #target-list summary { padding: 3px 0; color: var(--ink); }
+  #target-list summary .count { float: right; }
+  #target-list details .row { margin-left: 10px; }
+
+  .variant-card { border-top: 1px solid var(--rule); padding: 10px 0; }
+  .variant-card:first-of-type { border-top: none; }
+
+  .tok-comment { color: #7d8994; font-style: italic; }
+  .tok-string, .tok-char { color: #1a6b4f; }
+  .tok-keyword { color: #9a3b8f; }
+  .tok-def { color: #0b5fa5; font-weight: 500; }
+  .tok-decorator, .tok-attribute { color: #8a5512; }
+  .tok-number { color: #b0572c; }
+
+  pre {
+    background: #fbfcfd; border: 1px solid var(--rule); border-radius: 6px;
+    padding: 10px 12px; overflow: auto; margin: 8px 0 0;
+    font: 400 12px/1.35 var(--mono); color: #17242e;
+  }
+  pre.src { counter-reset: ln; padding-left: 0; padding-right: 0; }
+  pre.src .l { display: block; padding-right: 12px; }
+  pre.src .l::before {
+    counter-increment: ln; content: counter(ln);
+    display: inline-block; width: 4em; margin-right: 10px;
+    text-align: right; color: var(--ink-2); user-select: none;
+  }
+  pre.src .l.hit { background: var(--accent-soft); }
+  #form-extras[hidden] { display: none; }
+  #code[contenteditable="true"] {
+    outline: 2px solid var(--accent); outline-offset: 2px; white-space: pre-wrap;
+  }
+  .fields { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }
+  label.field span { display: block; margin-bottom: 2px; color: var(--ink-2); font-size: 12px; }
+  .checks { display: grid; grid-template-columns: 1fr 1fr; gap: 2px 10px; margin-top: 8px; }
+  .checks label { display: flex; align-items: center; gap: 6px; font-size: 12.5px; }
+  .checks input { width: auto; }
+  .rowset { display: grid; grid-template-columns: 1fr 1fr auto; gap: 6px; margin-bottom: 6px; }
+  @media (prefers-reduced-motion: no-preference) { .row, .chip { transition: background-color .1s; } }
+</style>
+</head>
+<body data-inspector="closed">
+<header>
+  <h1>component explorer <span>bb-runtimes</span></h1>
+  <nav role="tablist">
+    <button role="tab" aria-selected="true" data-view="targets-view">Targets</button>
+    <button role="tab" aria-selected="false" data-view="components-view">Components</button>
+    <button role="tab" aria-selected="false" data-view="build-view">Build a target</button>
+  </nav>
+  <span id="status"></span>
+</header>
+
+<main id="targets-view" data-active="true">
+  <section class="col">
+    <div class="colhead">
+      <h2>Targets</h2>
+      <input id="target-filter" placeholder="name, class or triple">
+    </div>
+    <div id="target-list"></div>
+  </section>
+  <section class="col">
+    <div class="colhead"><h2>Runtime</h2><p id="runtime-caption">Pick a target on the left.</p></div>
+    <div id="target-detail"></div>
+  </section>
+  <section class="col inspector">
+    <button class="rail" data-open-inspector>Inspector</button>
+    <div class="colhead">
+      <h2>Inspector <button class="action fold" data-close-inspector>Fold</button></h2>
+      <p>Files, components and their switches open here.</p>
+    </div>
+    <div id="source-view"></div>
+  </section>
+</main>
+
+<main id="components-view">
+  <section class="col">
+    <div class="colhead">
+      <h2>Components</h2>
+      <input id="component-filter" placeholder="component, module, file or unit">
+    </div>
+    <div id="component-list"></div>
+  </section>
+  <section class="col">
+    <div class="colhead"><h2>Component</h2><p id="component-caption">Pick a component to see what it carries.</p></div>
+    <div id="component-detail"></div>
+  </section>
+  <section class="col inspector">
+    <button class="rail" data-open-inspector>Inspector</button>
+    <div class="colhead">
+      <h2>Inspector <button class="action fold" data-close-inspector>Fold</button></h2>
+      <p>Files, and the other components filling a slot, open here.</p>
+    </div>
+    <div id="component-source"></div>
+  </section>
+</main>
+
+<main id="build-view">
+  <section class="col">
+    <div class="colhead"><h2>New target</h2><p>Picks from the components view land here.</p></div>
+    <div class="fields">
+      <label class="field"><span>class name</span><input id="f-class" value="MyBoard"></label>
+      <label class="field"><span>runtime name</span><input id="f-name" value="myboard"></label>
+      <label class="field"><span>gprbuild triple</span>
+        <input id="f-triple" list="l-triples" value="arm-eabi"></label>
+      <label class="field"><span>platform</span>
+        <input id="f-platform" list="l-platforms" value="bb"></label>
+      <label class="field"><span>base class</span>
+        <input id="f-base" list="l-bases" value="Target"></label>
+    </div>
+    <p id="base-note" class="dim" style="margin:8px 0 0">Plain
+      <span class="mono">Target</span> base. Open a target on the Targets tab and press
+      Inherit in new target to start from it instead.</p>
+    <div id="form-extras">
+    <h3>Properties</h3>
+    <div id="f-props" class="checks"></div>
+    <h3>Profiles</h3>
+    <div id="f-profiles"></div>
+    <div class="toolbar"><button class="action" id="add-profile">Add profile</button></div>
+    <h3>Loaders</h3>
+    <div id="f-loaders"></div>
+    <div class="toolbar"><button class="action" id="add-loader">Add loader</button></div>
+    <h3>Components picked</h3>
+    <div id="picked-components"></div>
+    <h3>Files picked</h3>
+    <div id="picked-files"></div>
+    <h3>Slots covered</h3>
+    <div id="coverage"></div>
+    </div>
+  </section>
+  <datalist id="l-triples"></datalist>
+  <datalist id="l-platforms"></datalist>
+  <datalist id="l-bases"></datalist>
+  <section class="col">
+    <div class="colhead"><h2>Generated module</h2><p>A starting point to edit, not a finished port.</p></div>
+    <div class="toolbar">
+      <button class="action primary" id="generate">Generate</button>
+      <button class="action" id="edit">Edit</button>
+      <button class="action" id="copy">Copy</button>
+      <input id="write-path" placeholder="support/bb_runtimes_targets_gen/bb_runtimes_targets_gen/targets/arm/myboard.py" style="flex:1 1 240px">
+      <button class="action" id="write">Save</button>
+    </div>
+    <pre id="code" class="dim">Press Generate.</pre>
+  </section>
+</main>
+
+<script>
+const state = { summary: null, components: new Map(), files: [], base: null, copy: null, editing: false };
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+
+/* A variant is a slot plus a discriminator: colour the __marker so the eye
+   lands on what actually differs between two rows. */
+function variantHTML(path) {
+  const cut = path.lastIndexOf('/');
+  const dir = cut < 0 ? '' : path.slice(0, cut + 1);
+  const file = path.slice(cut + 1);
+  const marked = esc(file).replace(/__([^.]+)/, '<span class="marker">__$1</span>');
+  return `<span class="mono"><span class="dim">${esc(dir)}</span>${marked}</span>`;
+}
+
+/* Docstrings are reST: double backticks are the only markup that shows up in
+   them often enough to be worth rendering. */
+const docHTML = (doc) => esc(doc).replace(/``([^`]+)``/g, '<code>$1</code>');
+
+const libClass = (lib) => (lib === 'gnat' || lib === 'gnarl') ? lib : '';
+
+async function api(path, options) {
+  const res = await fetch(path, options);
+  const data = await res.json();
+  if (data.error) throw new Error(data.error);
+  return data;
+}
+
+function setInspector(open) {
+  document.body.dataset.inspector = open ? 'open' : 'closed';
+}
+
+document.querySelectorAll('[data-open-inspector]').forEach((b) => {
+  b.onclick = () => setInspector(true);
+});
+document.querySelectorAll('[data-close-inspector]').forEach((b) => {
+  b.onclick = () => setInspector(false);
+});
+
+document.querySelectorAll('nav button').forEach((tab) => {
+  tab.onclick = () => {
+    document.querySelectorAll('nav button').forEach((t) => t.setAttribute('aria-selected', 'false'));
+    document.querySelectorAll('main').forEach((m) => m.setAttribute('data-active', 'false'));
+    tab.setAttribute('aria-selected', 'true');
+    $(tab.dataset.view).setAttribute('data-active', 'true');
+  };
+});
+
+/* --- flags ---------------------------------------------------------------- */
+
+function flagRows(entry) {
+  const rows = [];
+  const add = (build, group, items) => {
+    if (items.length) rows.push({ build, group, items });
+  };
+  Object.entries(entry.runtime_build_switches || {}).forEach(([g, v]) => add('runtime', g, v));
+  Object.entries(entry.app_switches || {}).forEach(([g, v]) => add('application', g, v));
+  Object.entries(entry.loader_link_switches || {}).forEach(
+    ([name, v]) => add('application', `link, -XLOADER=${name}`, v));
+  add('project', 'externals', entry.gpr_externals || []);
+  return rows;
+}
+
+/* A script under ld is in the runtime because a loader names it, and the name
+   is the -XLOADER value that links it. */
+const loaderHTML = (entry) => !(entry.loaders || []).length ? ''
+  : ` ${entry.loaders.map((l) => `<span class="chip loader">${esc(l)}</span>`).join(' ')}`;
+
+/* A contribution reaches the runtime either through the target or through a
+   component the profile picked; the second case names that component. */
+const viaHTML = (entry) => !entry.via ? ''
+  : entry.via === entry.owner
+    ? ' <span class="dim">from profile</span>'
+    : ` <span class="dim">from profile via ${esc(entry.via)}</span>`;
+
+function flagsTable(flags) {
+  const body = flags.flatMap((entry) => {
+    const rows = flagRows(entry);
+    return rows.map((row, i) => `<tr>
+      ${i === 0
+        ? `<td rowspan="${rows.length}"><button class="chip component"
+             data-comp="${esc(entry.owner)}">${esc(entry.owner)}</button>${viaHTML(entry)}</td>`
+        : ''}
+      <td>${esc(row.build)}</td>
+      <td class="mono">${esc(row.group)}</td>
+      <td>${row.items.map((sw) => `<span class="chip flag">${esc(sw)}</span>`).join(' ')}</td>
+    </tr>`);
+  }).join('');
+  if (!body) return '<p class="dim">None: the runtime builds with the defaults.</p>';
+  return `<table class="flags">
+    <thead><tr><th>from</th><th>used in build of</th><th>group</th><th>switches</th></tr></thead>
+    <tbody>${body}</tbody></table>`;
+}
+
+/* --- targets -------------------------------------------------------------- */
+
+function renderTargetList() {
+  const needle = $('target-filter').value.toLowerCase();
+  const hits = state.summary.targets.filter((t) => !needle
+    || t.name.toLowerCase().includes(needle)
+    || t.cls.toLowerCase().includes(needle)
+    || (t.triple || '').includes(needle));
+
+  /* Grouped the way the sources are: architecture, then the family module
+     inside it. Filtering opens the groups, since a hit two levels down is
+     invisible otherwise. */
+  const tree = new Map();
+  hits.forEach((t) => {
+    if (!tree.has(t.arch)) tree.set(t.arch, new Map());
+    const families = tree.get(t.arch);
+    const family = t.family || '';
+    if (!families.has(family)) families.set(family, []);
+    families.get(family).push(t);
+  });
+
+  const open = needle ? ' open' : '';
+  const rowHTML = (t) => `
+    <div class="row" data-target="${esc(t.name)}">
+      <span class="mono">${esc(t.name)}</span>
+      <span class="count">${esc(t.triple || '?')}</span>
+    </div>`;
+
+  $('target-list').innerHTML = [...tree.entries()].sort().map(([arch, families]) => {
+    const total = [...families.values()].reduce((n, list) => n + list.length, 0);
+    const inner = [...families.entries()].sort().map(([family, list]) =>
+      family
+        ? `<details${open}><summary>${esc(family)}
+             <span class="count">${list.length}</span></summary>
+           ${list.map(rowHTML).join('')}</details>`
+        : list.map(rowHTML).join('')).join('');
+    return `<details${open}><summary>${esc(arch)}
+      <span class="count">${total}</span></summary>${inner}</details>`;
+  }).join('') || '<p class="dim">Nothing matches.</p>';
+
+  $('target-list').querySelectorAll('.row').forEach((row) => {
+    row.onclick = () => selectTarget(row.dataset.target, row);
+  });
+}
+
+async function selectTarget(name, row) {
+  document.querySelectorAll('#target-list .row').forEach((r) => r.removeAttribute('aria-current'));
+  if (row) row.setAttribute('aria-current', 'true');
+  const t = state.summary.targets.find((x) => x.name === name);
+  const props = Object.entries(t.properties)
+    .filter(([, v]) => v !== null && v !== undefined)
+    .sort(([, a], [, b]) => (a === false) - (b === false));
+  $('runtime-caption').textContent = `${t.cls} · ${t.platform || '?'} · ${t.triple || '?'}`;
+  $('target-detail').innerHTML = `
+    <p style="margin:10px 0 0">
+      <button class="chip" id="show-target-class"><span class="mono">${esc(t.file.split('/').pop())}</span>
+        <span class="dim">${t.line ? 'line ' + t.line : ''}</span></button></p>
+    <div class="toolbar">
+      <button class="action" id="inherit">Inherit in new target</button>
+      <button class="action" id="copy-target">Copy into new target</button>
+    </div>
+    <h3>Properties</h3>
+    <div>${props.map(([k, v]) => `<span class="chip property${v === false ? ' off' : ''}">${
+      esc(k)}${v === true || v === false ? '' : ` <span class="val">${esc(String(v))}</span>`}</span>`).join('')
+      || '<span class="dim">None readable: every one takes its default.</span>'}</div>
+    <h3>Loaders</h3>
+    <div>${t.loaders.map((l, i) => `<button class="chip loader" data-loader="${i}">${esc(l.name)}${
+      l.default ? ' <span class="dim">default</span>' : ''}</button>`).join('')
+      || '<span class="dim">None: the link takes nothing added.</span>'}</div>
+    <h3>Runtimes <span class="dim">${t.profiles.length}</span></h3>
+    <div id="profile-list">${t.profiles.map((p) => `
+      <div class="row" data-profile="${esc(p.name)}"><b>${esc(p.name)}</b>
+        <button class="chip" data-system-ads="${esc(p.system_ads_path || '')}"
+          >${esc(p.system_ads)}</button>
+        <span class="dim">${p.base_profile === p.name ? '' : `base ${esc(p.base_profile)} · `}${
+          p.libs.join(' + ')}
+          · ${p.components.length} components · ${p.source_count} files</span></div>`).join('')
+      || '<span class="dim">None: the target builds no runtime.</span>'}</div>
+    <div id="runtime-detail"></div>`;
+  $('profile-list').querySelectorAll('[data-profile]').forEach((r) => {
+    r.onclick = () => showRuntime(t.name, r.dataset.profile);
+  });
+  $('profile-list').querySelectorAll('[data-system-ads]').forEach((b) => {
+    b.onclick = (event) => {
+      event.stopPropagation();
+      showSource(b.dataset.systemAds, 'source-view');
+    };
+  });
+  $('target-detail').querySelectorAll('[data-loader]').forEach((b) => {
+    b.onclick = () => showLoader(t, t.loaders[b.dataset.loader], 'source-view');
+  });
+  $('show-target-class').onclick = () => showSource(t.file, 'source-view', t.line);
+  $('inherit').onclick = () => inheritFrom(t);
+  $('copy-target').onclick = () => copyFrom(t);
+  if (t.profiles.length) showRuntime(t.name, t.profiles[0].name);
+}
+
+async function showRuntime(target, profile) {
+  state.shown = { target, profile };
+  const data = await api(`/api/runtime?target=${encodeURIComponent(target)}&profile=${encodeURIComponent(profile)}`);
+  const owners = [...new Set(data.sources.map((s) => s.owner))].sort();
+  document.querySelectorAll('#profile-list .row').forEach((r) => {
+    if (r.dataset.profile === profile) r.setAttribute('aria-current', 'true');
+    else r.removeAttribute('aria-current');
+  });
+  $('runtime-detail').innerHTML = `
+    <h3>Composition <span class="dim">${owners.length} contributing</span></h3>
+    <div class="toolbar"><input id="tree-filter" placeholder="component"></div>
+    <h4>Target tree <span class="dim">always on, whatever the profile</span></h4>
+    <div class="tree" id="target-tree"></div>
+    <h4>Profile components</h4>
+    <details id="profile-fold">
+      <summary><span id="profile-tree-count">${data.tree.length - 1}</span>
+        components picked by the profile</summary>
+      <div class="tree" id="profile-tree"></div>
+    </details>
+    <h3>Switches <span class="dim">${data.flags.length} contributors</span></h3>
+    ${flagsTable(data.flags)}
+    <h3>Sources</h3>
+    <details id="source-fold">
+      <summary><span id="source-count">${data.sources.length}</span> files installed</summary>
+      <div class="toolbar"><input id="source-filter" placeholder="file, unit or component">
+        <label class="inline-check"><input type="checkbox" id="source-profile" checked>
+          <span>profile components</span></label></div>
+      <table>
+        <thead><tr><th>slot</th><th>unit</th><th>variant</th><th>from</th></tr></thead>
+        <tbody id="source-rows"></tbody>
+      </table>
+    </details>`;
+  const trees = (needle) => {
+    const own = pruneTree(data.tree[0], needle);
+    const picked = data.tree.slice(1).map((n) => pruneTree(n, needle)).filter(Boolean);
+    $('target-tree').innerHTML = own
+      ? treeHTML(own) : '<p class="dim">Nothing matches.</p>';
+    $('profile-tree-count').textContent = picked.length;
+    $('profile-tree').innerHTML = picked.map((n) => treeHTML(n, !!needle)).join('')
+      || (needle ? '<p class="dim">Nothing matches.</p>'
+                 : '<p class="dim">None: the target tree is the whole runtime.</p>');
+    if (needle) $('profile-fold').open = true;
+    bindTrees(target);
+  };
+  trees('');
+  $('tree-filter').oninput = (e) => trees(e.target.value.toLowerCase());
+  const rows = (needle) => {
+    const shown = data.sources
+    .map((s, i) => [s, i])
+    .filter(([s]) => $('source-profile').checked || !s.via)
+    .filter(([s]) => !needle || s.slot.toLowerCase().includes(needle)
+      || (s.unit || '').toLowerCase().includes(needle)
+      || s.variant.toLowerCase().includes(needle)
+      || s.owner.toLowerCase().includes(needle)
+      || (s.loaders || []).some((l) => l.toLowerCase().includes(needle))
+      || (s.via || '').toLowerCase().includes(needle));
+    $('source-count').textContent = shown.length;
+    $('source-rows').innerHTML = shown.map(([s, i]) => {
+      const lib = s.slot.split('/')[0];
+      return `<tr data-i="${i}">
+        <td><span class="chip ${libClass(lib)}">${esc(lib)}</span>
+            <span class="mono">${esc(s.slot.slice(lib.length + 1))}</span></td>
+        <td><span class="unit">${esc(s.unit || '')}</span></td>
+        <td>${variantHTML(s.variant)}${s.resolved ? '' : ' <span class="missing">not found</span>'}</td>
+        <td>${s.kind === 'target'
+          ? `<span class="chip">${esc(s.owner)}</span>`
+          : `<button class="chip component" data-comp="${esc(s.owner)}">${esc(s.owner)}</button>`
+          }${viaHTML(s)}${loaderHTML(s)}</td>
+      </tr>`; }).join('');
+  };
+  const refresh = () => {
+    rows($('source-filter').value.toLowerCase());
+    bindSourceRows(data);
+  };
+  rows('');
+  $('source-filter').oninput = refresh;
+  $('source-profile').onchange = refresh;
+  bindSourceRows(data);
+  /* The source rows and the trees both rebind on every filter keystroke, so
+     each owns its chips; the switches table binds once here. */
+  $('runtime-detail').querySelectorAll('table.flags [data-comp]').forEach((b) => {
+    b.onclick = () => openComponent(b.dataset.comp);
+  });
+}
+
+/* Called again after every tree filter keystroke: the chips are new elements. */
+function bindTrees(target) {
+  $('runtime-detail').querySelectorAll('.tree [data-comp]').forEach((b) => {
+    b.onclick = () => openComponent(b.dataset.comp);
+  });
+  $('runtime-detail').querySelectorAll('[data-target-class]').forEach((b) => {
+    b.onclick = () => {
+      const t = state.summary.targets.find((x) => x.name === target);
+      showSource(t.file, 'source-view', t.line);
+    };
+  });
+}
+
+/* A node survives when it matches or an ancestor of a match, so a hit is shown
+   with the path that composed it. */
+function pruneTree(node, needle) {
+  const kids = node.children.map((c) => pruneTree(c, needle)).filter(Boolean);
+  if (!needle || node.name.toLowerCase().includes(needle)) return { ...node };
+  return kids.length ? { ...node, children: kids } : null;
+}
+
+function bindSourceRows(data) {
+  $('runtime-detail').querySelectorAll('tr[data-i]').forEach((tr) => {
+    tr.onclick = () => showSource(data.sources[tr.dataset.i].resolved, 'source-view');
+  });
+  /* The row opens the file, the chip opens the component that registered it. */
+  $('source-rows').querySelectorAll('[data-comp]').forEach((b) => {
+    b.onclick = (event) => { event.stopPropagation(); openComponent(b.dataset.comp); };
+  });
+}
+
+function showLoader(target, loader, into) {
+  setInspector(true);
+  const scripts = (title, list) => list.length ? `
+    <h3>${esc(title)}</h3>
+    <table><thead><tr><th>source</th><th>installed as</th></tr></thead><tbody>
+      ${list.map((s, i) => `<tr data-script="${i}" data-list="${esc(title)}">
+        <td>${variantHTML(s.variant)}${s.resolved ? '' : ' <span class="missing">not found</span>'}</td>
+        <td><span class="mono">ld/${esc(s.installed)}</span></td>
+      </tr>`).join('')}
+    </tbody></table>` : '';
+  $(into).innerHTML = `
+    <h3 style="margin-top:12px">${esc(loader.name)}</h3>
+    <p class="dim">Selected with <span class="mono">-XLOADER=${esc(loader.name)}</span> when linking
+      a program against ${esc(target.name)}${loader.default ? ', and the default' : ''}.${
+      loader.owner ? ` Declared by ${esc(loader.owner)}.` : ''}</p>
+    ${scripts('Linked scripts', loader.linker_scripts)}
+    ${scripts('Installed, not linked', loader.included_scripts)}
+    <h3>Link switches</h3>
+    <div>${loader.link_switches.map((s) => `<span class="chip flag">${esc(s)}</span>`).join('')
+      || '<span class="dim">none</span>'}</div>`;
+  $(into).querySelectorAll('[data-script]').forEach((tr) => {
+    const list = tr.dataset.list === 'Linked scripts' ? loader.linker_scripts : loader.included_scripts;
+    tr.onclick = () => showSource(list[tr.dataset.script].resolved, into);
+  });
+}
+
+function metadataHTML(m) {
+  if (!m) return '';
+  const bits = [`resolved from <b>${esc(m.unresolved_src_path)}</b>`, esc(m.outcome)];
+  if (m.git_revision) {
+    bits.push(`${esc(m.git_revision.slice(0, 12))}${m.git_dirty ? ' (dirty)' : ''}`);
+  }
+  return `<p class="dim" style="margin:4px 0 0">${bits.join(' &middot; ')}</p>`;
+}
+
+async function showSource(path, into, line) {
+  setInspector(true);
+  if (!path) {
+    $(into).innerHTML = '<p class="missing">Not found under the search paths. Point --source-search-path at the GCC or GNAT checkout.</p>';
+    return;
+  }
+  try {
+    const data = await api(`/api/source?path=${encodeURIComponent(path)}`);
+    $(into).innerHTML = `<p class="dim mono" style="margin:10px 0 0">${esc(data.path)}</p>`
+      + metadataHTML(data.metadata)
+      + `<pre class="src">${sourceHTML(data.path, data.text, line)}</pre>`;
+    $(into).querySelector('.l.hit')?.scrollIntoView({ block: 'center' });
+  } catch (e) {
+    $(into).innerHTML = `<p class="missing">${esc(e.message)}</p>`;
+  }
+}
+
+/* One place a component is read: the navigator. A chip anywhere else goes
+   there rather than rendering a second, thinner view of the same thing. */
+function openComponent(name) {
+  if (!state.summary.components.some((c) => c.name === name)) return;
+  document.querySelector('nav button[data-view="components-view"]').click();
+  $('component-filter').value = name;
+  renderComponentList();
+  selectComponent(name, $('component-list').querySelector(`[data-comp="${name}"]`));
+}
+
+/* An Ada source is named by the unit it declares, which is what a reader looks
+   for; the rest is named too while there are few enough of a kind to read,
+   and tallied by extension past that. Switches are spelled out the same way.
+   A component registering hundreds of them would push the tree off screen, so
+   a long list is cut and the whole one goes in the tooltip. */
+const NAMES_SHOWN = 8;
+
+function cut(names) {
+  const shown = names.slice(0, NAMES_SHOWN);
+  if (names.length > shown.length) shown.push(`+${names.length - shown.length} more`);
+  return shown;
+}
+
+function sourceLabel(node) {
+  const shown = cut(node.units || []);
+  const others = Object.entries(node.others || {}).flatMap(([ext, names]) =>
+    names.length < 4 ? names : [`${names.length} ${ext === '.ld' ? 'loader' : ext}`]);
+  return [...shown, ...others].join(', ');
+}
+
+/* The tree as composed, so a file's origin reads as a path: the target composes
+   ArmV7MArch, which composes CortexMArch, which registers the file. The
+   target's tree and the profile's components are rendered as two groups: they
+   are siblings in the merge, not one nested in the other. */
+function treeHTML(node, open = true) {
+  const counts = [
+    sourceLabel(node),
+    cut(node.switches || []).join(', '),
+  ].filter(Boolean).join(' · ');
+  /* A component in the tree that registered nothing here is usually a
+     mistake in how it gates itself, so it is flagged rather than left to read
+     as an ordinary row. */
+  const note = counts ? ''
+    : '<span class="empty-note">contributes nothing for this target &amp; profile</span>';
+  const label = node.kind === 'target'
+    ? `<button class="chip" data-target-class="1">${esc(node.name)}
+        <span class="dim">this target</span></button>${note}`
+    : `<button class="chip component" data-comp="${esc(node.name)}"
+        >${esc(node.name)}</button>${note}`;
+  const line = `${label}<span class="dim"
+    title="${esc([...(node.units || []), ...(node.switches || [])].join('\n'))}"
+    >${esc(counts)}</span>`;
+  if (!node.children.length) return `<div class="leaf">${line}</div>`;
+  return `<details${open ? ' open' : ''}><summary>${line}</summary>
+    ${node.children.map((child) => treeHTML(child)).join('')}</details>`;
+}
+
+/* --- components ------------------------------------------------------------ */
+
+function renderComponentList() {
+  const needle = $('component-filter').value.toLowerCase();
+  const hits = state.summary.components.filter((c) => !needle
+    || c.name.toLowerCase().includes(needle)
+    || c.module.toLowerCase().includes(needle)
+    || c.slots.some((s) => s.toLowerCase().includes(needle)));
+  $('component-list').innerHTML = hits.slice(0, 500).map((c) => `
+    <div class="row" data-comp="${esc(c.name)}">
+      <span>${esc(c.name)}</span>
+      <span class="count">${c.file_count}</span>
+    </div>`).join('')
+    + (hits.length > 500 ? `<p class="dim">${hits.length - 500} more, narrow the filter</p>` : '');
+  $('component-list').querySelectorAll('.row').forEach((row) => {
+    row.onclick = () => selectComponent(row.dataset.comp, row);
+  });
+}
+
+async function selectComponent(name, row) {
+  document.querySelectorAll('#component-list .row').forEach((r) => r.removeAttribute('aria-current'));
+  if (row) row.setAttribute('aria-current', 'true');
+  const c = await api(`/api/component?name=${encodeURIComponent(name)}`);
+  $('component-caption').innerHTML = `<span class="mono">${esc(c.module)}</span>`
+    + (c.is_target ? ' · a target class, not composable' : '');
+  $('component-detail').innerHTML = `
+    <h2 class="detail-title">${esc(c.name)}</h2>
+    ${c.doc ? `<p style="margin:10px 0 0;white-space:pre-wrap">${docHTML(c.doc)}</p>` : ''}
+    <div class="toolbar">
+      ${c.is_target ? '' : '<button class="action" id="add-comp">Add to new target</button>'}
+      <button class="action" id="show-class">Show class source</button>
+    </div>
+    <h3>Depends on</h3>
+    <div>${c.deps.map((d) => `<button class="chip component" data-comp="${esc(d)}">${esc(d)}</button>`).join('')
+      || '<span class="dim">nothing</span>'}</div>
+    <h3>Dependency of</h3>
+    <div>${c.dependents.map((d) => `<button class="chip component" data-comp="${esc(d)}">${esc(d)}</button>`).join('')
+      || '<span class="dim">nothing: it is picked directly</span>'}</div>
+    <h3>Switches</h3>
+    <div>${c.switches.map((sw) => `<span class="chip flag">${esc(sw.switch)}</span>
+      ${whenHTML(sw, c.runs)}`).join('')
+      || '<span class="dim">none</span>'}</div>
+    <h3>Files <span class="dim">${c.files.length}</span></h3>
+    <table>
+      <thead><tr><th>slot</th><th>unit</th><th>file</th><th>contribution conditional on</th></tr></thead>
+      <tbody>${c.files.map((f, i) => {
+        const lib = f.slot.split('/')[0];
+        return `<tr data-file="${i}">
+          <td><button class="chip ${libClass(lib)}" data-slot="${esc(f.slot)}">${esc(lib)}</button>
+              <span class="mono">${esc(f.slot.slice(lib.length + 1))}</span></td>
+          <td><span class="unit">${esc(f.unit || '')}</span></td>
+          <td>${variantHTML(f.variant)}${f.resolved ? '' : ' <span class="missing">not found</span>'}</td>
+          <td>${whenHTML(f, c.runs)}</td>
+        </tr>`; }).join('')}
+      </tbody>
+    </table>
+    <h3>Carried by <span class="dim">${c.targets.length} targets</span></h3>
+    <p class="dim">${esc(c.targets.slice(0, 40).join(', '))}${c.targets.length > 40 ? '…' : ''}</p>`;
+
+  $('component-detail').querySelectorAll('[data-comp]').forEach((b) => {
+    b.onclick = () => selectComponent(b.dataset.comp);
+  });
+  $('component-detail').querySelectorAll('tr[data-file]').forEach((tr) => {
+    tr.onclick = () => showSource(c.files[tr.dataset.file].resolved, 'component-source');
+  });
+  /* The slot chip answers the other question: who else fills this one. */
+  $('component-detail').querySelectorAll('[data-slot]').forEach((b) => {
+    b.onclick = (event) => { event.stopPropagation(); showSlot(b.dataset.slot, 'component-source'); };
+  });
+  const add = $('add-comp');
+  if (add) add.onclick = () => pickComponent(c.name);
+  $('show-class').onclick = () => showSource(c.file, 'component-source', c.line);
+}
+
+/* A component does not register the same thing for every runtime it is in:
+   contribute() sees the (target, profile), so an entry can be left out. What
+   the difference turns on is read off the runtimes that did register it. */
+function whenHTML(entry, runs) {
+  const seen = `${entry.runs} of ${runs} runtimes`;
+  if (!entry.conditional) return `<span class="dim" title="${seen}">always</span>`;
+  return `<span class="chip cond" title="${seen}">${esc(entry.conditional)}</span>`;
+}
+
+async function showSlot(slot, into) {
+  setInspector(true);
+  const data = await api(`/api/slot?slot=${encodeURIComponent(slot)}`);
+  $(into).innerHTML = `
+    <h3 style="margin-top:12px"><span class="mono">${esc(slot)}</span></h3>
+    ${data.unit ? `<p class="unit">${esc(data.unit)}</p>` : ''}
+    <p class="dim">${data.variants.length} implementations across the repo.</p>
+    ${data.variants.map((v, i) => `
+      <div class="variant-card">
+        <div>${variantHTML(v.variant)}${v.resolved ? '' : ' <span class="missing">not found</span>'}</div>
+        <p class="dim" style="margin:2px 0 6px">${v.targets.length} targets:
+          ${esc(v.targets.slice(0, 6).join(', '))}${v.targets.length > 6 ? '…' : ''}</p>
+        <div>${v.providers.map((p) =>
+          `<button class="chip component" data-provider="${esc(p)}">${esc(p)}</button>`).join('')}</div>
+        <div class="toolbar">
+          <button class="action" data-show="${i}">Show source</button>
+          <button class="action" data-pick-file="${esc(v.variant)}" data-lib="${esc(slot.split('/')[0])}">Add file only</button>
+        </div>
+      </div>`).join('')}`;
+  $(into).querySelectorAll('[data-show]').forEach((b) => {
+    b.onclick = () => showSource(data.variants[b.dataset.show].resolved, into);
+  });
+  $(into).querySelectorAll('[data-provider]').forEach((b) => {
+    b.onclick = () => selectComponent(b.dataset.provider);
+  });
+  $(into).querySelectorAll('[data-pick-file]').forEach((b) => {
+    b.onclick = () => pickFile(b.dataset.pickFile, b.dataset.lib);
+  });
+}
+
+/* --- build ---------------------------------------------------------------- */
+
+/* Two ways to start from a board that already works. Inheriting keeps the
+   link: the new class derives from it, and what it changes later follows.
+   Copying breaks it: the class, its ancestors and whatever those modules define
+   and use are written into one module, which is then yours alone. */
+function inheritFrom(target) {
+  state.copy = null;
+  setCopyMode(false);
+  state.base = { cls: target.cls, module: target.module };
+  $('f-base').value = target.cls;
+  fillForm(target, 'My' + target.cls.replace(/Target$/, ''), 'my');
+  $('base-note').innerHTML =
+    `Derives from <span class="mono">${esc(target.cls)}</span> in
+     <span class="mono">${esc(target.module)}</span>. Its components, properties and profiles
+     come with it: declare below only what this board changes.`;
+  document.querySelector('nav button[data-view="build-view"]').click();
+  $('status').textContent = `base class set to ${target.cls}`;
+}
+
+async function copyFrom(target) {
+  state.copy = target.name;
+  state.base = null;
+  setCopyMode(true);
+  fillForm(target, 'My' + target.cls.replace(/Target$/, ''), 'my');
+  document.querySelector('nav button[data-view="build-view"]').click();
+  await generate();
+}
+
+/* A copy takes only the two names: everything else it carries from the classes
+   it copied, so the rest of the form would lie about what is used. */
+function setCopyMode(on) {
+  $('form-extras').hidden = on;
+  ['f-triple', 'f-platform', 'f-base'].forEach((id) => { $(id).disabled = on; });
+}
+
+function clearCopy() {
+  state.copy = null;
+  setCopyMode(false);
+  $('f-base').value = 'Target';
+  $('base-note').textContent =
+    'Building from the form. Open a target to inherit or copy one instead.';
+}
+
+function fillForm(target, className, prefix) {
+  $('f-class').value = className;
+  $('f-name').value = prefix + target.name;
+  $('f-triple').value = target.triple || '';
+  $('f-platform').value = target.platform || '';
+}
+
+function pickComponent(name) {
+  const info = state.summary.components.find((c) => c.name === name);
+  if (info && info.is_target) {
+    $('status').textContent = `${name} is a target class: copy what it contributes instead.`;
+    return;
+  }
+  state.components.set(name, info);
+  renderPicks();
+  $('status').textContent = `${name} added`;
+}
+
+function pickFile(variant, lib) {
+  if (!state.files.some((f) => f.variant === variant)) {
+    state.files.push({ variant, lib: lib === 'gnarl' ? 'gnarl' : 'gnat' });
+  }
+  renderPicks();
+  $('status').textContent = `${variant} added`;
+}
+
+function renderPicks() {
+  $('picked-components').innerHTML = state.components.size
+    ? [...state.components.keys()].map((n) =>
+        `<span class="chip component">${esc(n)}<button class="x" data-drop="${esc(n)}" aria-label="remove">×</button></span>`).join('')
+    : '<span class="dim">Add one from the components view.</span>';
+  $('picked-components').querySelectorAll('[data-drop]').forEach((b) => {
+    b.onclick = () => { state.components.delete(b.dataset.drop); renderPicks(); };
+  });
+
+  $('picked-files').innerHTML = state.files.length
+    ? state.files.map((f, i) =>
+        `<span class="chip ${libClass(f.lib)}"><span class="mono">${esc(f.variant)}</span>
+         <button class="x" data-dropf="${i}" aria-label="remove">×</button></span>`).join('')
+    : '<span class="dim">None: a component covers most files. Add a file on its own from a slot in the inspector.</span>';
+  $('picked-files').querySelectorAll('[data-dropf]').forEach((b) => {
+    b.onclick = () => { state.files.splice(Number(b.dataset.dropf), 1); renderPicks(); };
+  });
+
+  const covered = new Set();
+  state.components.forEach((c) => (c ? c.slots : []).forEach((s) => covered.add(s)));
+  state.files.forEach((f) => {
+    const hit = state.summary.slots.find((s) => s.variants.some((v) => v.variant === f.variant));
+    if (hit) covered.add(hit.slot);
+  });
+  $('coverage').innerHTML = covered.size
+    ? [...covered].sort().map((s) => `<span class="chip slot">${esc(s)}</span>`).join('')
+    : '<span class="dim">Nothing yet.</span>';
+}
+
+function profileRow() {
+  const div = document.createElement('div');
+  div.className = 'rowset';
+  div.innerHTML = `
+    <select class="p-base">
+      ${['light', 'light-tasking', 'embedded', 'cert', 'none'].map((b) => `<option>${b}</option>`).join('')}
+    </select>
+    <input class="p-ads" placeholder="system-xi-arm.ads">
+    <button class="action p-del">Remove</button>
+    <input class="p-name" placeholder="profile name, if not the base one" style="grid-column:1 / span 2">`;
+  div.querySelector('.p-del').onclick = () => div.remove();
+  return div;
+}
+
+function loaderRow() {
+  const div = document.createElement('div');
+  div.className = 'rowset';
+  div.innerHTML = `
+    <input class="l-name" placeholder="ROM">
+    <input class="l-scripts" placeholder="arm/myboard/rom.ld, arm/common.ld">
+    <button class="action l-del">Remove</button>`;
+  div.querySelector('.l-del').onclick = () => div.remove();
+  return div;
+}
+
+function baseModule(cls) {
+  if (cls === 'Target') return '';
+  const known = state.summary.base_classes.find((b) => b.cls === cls);
+  return known ? known.module : (state.base && state.base.cls === cls ? state.base.module : '');
+}
+
+function collectSpec() {
+  const props = {};
+  $('f-props').querySelectorAll('input').forEach((cb) => {
+    if (cb.dataset.touched === '1') props[cb.dataset.prop] = cb.checked;
+  });
+  const profiles = [...$('f-profiles').children].map((row) => ({
+    base_profile: row.querySelector('.p-base').value,
+    system_ads: row.querySelector('.p-ads').value,
+    name: row.querySelector('.p-name').value,
+  })).filter((p) => p.system_ads);
+  const loaders = [...$('f-loaders').children].map((row) => ({
+    name: row.querySelector('.l-name').value,
+    scripts: row.querySelector('.l-scripts').value.split(',').map((s) => s.trim()).filter(Boolean),
+  })).filter((l) => l.name);
+  const sources = { gnat: [], gnarl: [] };
+  state.files.forEach((f) => sources[f.lib].push(f.variant));
+  return {
+    class_name: $('f-class').value,
+    name: $('f-name').value,
+    triple: $('f-triple').value,
+    platform: $('f-platform').value,
+    base_class: $('f-base').value,
+    base_module: baseModule($('f-base').value),
+    properties: props, profiles, loaders, sources,
+    components: [...state.components.keys()],
+  };
+}
+
+function setCode(code) {
+  state.code = code;
+  state.editing = false;
+  $('code').contentEditable = 'false';
+  $('code').innerHTML = pythonHTML(code);
+  $('code').classList.remove('dim');
+  $('edit').textContent = 'Edit';
+}
+
+let regenerateTimer = null;
+
+function scheduleRegenerate() {
+  if (!state.copy || state.editing) return;
+  clearTimeout(regenerateTimer);
+  regenerateTimer = setTimeout(generate, 250);
+}
+
+async function generate() {
+  if (state.editing) toggleEdit();
+  if (state.copy) {
+    const data = await api('/api/copy', {
+      method: 'POST',
+      body: JSON.stringify({
+        target: state.copy,
+        class_name: $('f-class').value,
+        name: $('f-name').value,
+      }),
+    });
+    setCode(data.code);
+    $('base-note').innerHTML =
+      `Copy of <span class="mono">${esc(data.chain.join(' → '))}</span>, with everything those
+       modules define and the copies use. Save it as a new module under
+       <span class="mono">targets/</span> and add it to that package's TARGETS.
+       <button class="action" id="clear-copy">Build from the form instead</button>`;
+    $('clear-copy').onclick = clearCopy;
+    return;
+  }
+  const spec = collectSpec();
+  /* The abstract target raises for this one instead of defaulting, so a class
+     deriving straight from Target has to answer it. */
+  if (spec.base_class === 'Target' && !('has_double_precision_fpu' in spec.properties)) {
+    $('status').textContent = 'set has_double_precision_fpu: it has no default';
+  }
+  const data = await api('/api/generate', { method: 'POST', body: JSON.stringify(spec) });
+  setCode(data.code);
+}
+
+/* Editing drops the highlighting: a caret inside nested spans jumps around, and
+   the plain text is what Copy and Save send anyway. */
+function toggleEdit() {
+  const pane = $('code');
+  if (state.editing) {
+    state.code = pane.textContent;
+    setCode(state.code);
+    return;
+  }
+  state.editing = true;
+  state.code = pane.textContent;
+  pane.textContent = state.code;
+  pane.contentEditable = 'true';
+  pane.spellcheck = false;
+  $('edit').textContent = 'Done';
+  pane.focus();
+}
+
+$('edit').onclick = toggleEdit;
+$('f-class').oninput = scheduleRegenerate;
+$('f-name').oninput = scheduleRegenerate;
+
+$('generate').onclick = generate;
+$('copy').onclick = () => {
+  if (state.editing) state.code = $('code').textContent;
+  navigator.clipboard.writeText(state.code || '');
+  $('status').textContent = 'module copied';
+};
+$('write').onclick = async () => {
+  if (state.editing) state.code = $('code').textContent;
+  try {
+    const data = await api('/api/write', {
+      method: 'POST',
+      body: JSON.stringify({ path: $('write-path').value, code: state.code || '' }),
+    });
+    $('status').textContent = `written ${data.written}`;
+  } catch (e) {
+    $('status').textContent = e.message;
+  }
+};
+
+/* Highlighting: one pass per language, comments and strings matched first so a
+   keyword inside either is never re-marked. A file gets a language from its
+   extension; anything else is shown plain. */
+const PY_TOKENS = new RegExp([
+  '(?<comment>#[^\n]*)',
+  '(?<string>[bfru]{0,2}("""[\\s\\S]*?"""|\'{3}[\\s\\S]*?\'{3}|"(?:\\\\.|[^"\\\\])*"|\'(?:\\\\.|[^\'\\\\])*\'))',
+  '(?<decorator>@[\\w.]+)',
+  '(?<def>\\b(?:class|def)\\s+\\w+)',
+  '(?<keyword>\\b(?:False|None|True|and|as|assert|async|await|break|continue|elif|else|except|finally|for|from|global|if|import|in|is|lambda|nonlocal|not|or|pass|raise|return|try|while|with|yield|self|super)\\b)',
+  '(?<number>\\b\\d+\\b)',
+].join('|'), 'g');
+
+/* Ada: the apostrophe is both a character literal and an attribute mark, so a
+   literal only counts where an identifier cannot precede it. */
+const ADA_TOKENS = new RegExp([
+  '(?<comment>--[^\n]*)',
+  '(?<string>"(?:[^"\n]|"")*")',
+  "(?<char>(?<![\\w')])'(?:[^'\n]|'')')",
+  '(?<def>\\b(?:package|procedure|function|task|protected|type|subtype)\\s+(?:body\\s+)?[\\w.]+)',
+  '(?<keyword>\\b(?:abort|abs|abstract|accept|access|aliased|all|and|array|at|begin|body|case|constant|declare|delay|delta|digits|do|else|elsif|end|entry|exception|exit|for|function|generic|goto|if|in|interface|is|limited|loop|mod|new|not|null|of|or|others|out|overriding|package|parallel|pragma|private|procedure|protected|raise|range|record|rem|renames|requeue|return|reverse|select|separate|some|subtype|synchronized|tagged|task|terminate|then|type|until|use|when|while|with|xor)\\b)',
+  '(?<attribute>\'[A-Za-z]\\w*)',
+  '(?<number>\\b\\d+#[\\w._]+#|\\b\\d[\\w._]*\\b)',
+].join('|'), 'gi');
+
+const tokHTML = (cls, text) =>
+  esc(text).split('\n').map((part) => `<span class="${cls}">${part}</span>`).join('\n');
+
+function highlight(code, tokens) {
+  let out = '', last = 0;
+  for (const m of code.matchAll(tokens)) {
+    const kind = Object.keys(m.groups).find((k) => m.groups[k] !== undefined);
+    out += esc(code.slice(last, m.index));
+    if (kind === 'def') {
+      /* The match is one or two keywords then the declared name, as in
+         "package body System.BB.Board_Support". */
+      const cut = m[0].lastIndexOf(' ') + 1;
+      out += tokHTML('tok-keyword', m[0].slice(0, cut))
+           + tokHTML('tok-def', m[0].slice(cut));
+    } else {
+      out += tokHTML(`tok-${kind}`, m[0]);
+    }
+    last = m.index + m[0].length;
+  }
+  return out + esc(code.slice(last));
+}
+
+const pythonHTML = (code) => highlight(code, PY_TOKENS);
+
+function sourceHTML(path, text, line) {
+  let html;
+  if (/\.ad[sb]$/i.test(path)) html = highlight(text, ADA_TOKENS);
+  else if (/\.py$/i.test(path)) html = highlight(text, PY_TOKENS);
+  else html = esc(text);
+  return html.split('\n').map((row, i) =>
+    `<span class="l${i + 1 === line ? ' hit' : ''}">${row || ' '}</span>`).join('');
+}
+
+/* --- boot ----------------------------------------------------------------- */
+
+(async function boot() {
+  $('status').textContent = 'loading index';
+  state.summary = await api('/api/summary');
+  const s = state.summary;
+  $('status').textContent = `${s.targets.length} targets · ${s.components.length} components · `
+    + `${s.slots.length} runtime files`;
+
+  const props = [...new Set(s.targets.flatMap((t) => Object.keys(t.properties)))].sort();
+  $('f-props').innerHTML = props.map((p) =>
+    `<label><input type="checkbox" data-prop="${esc(p)}"><span>${esc(p)}</span></label>`).join('');
+  $('f-props').querySelectorAll('input').forEach((cb) => {
+    cb.onchange = () => { cb.dataset.touched = '1'; };
+  });
+
+  const fill = (id, values) => $(id).innerHTML =
+    values.map((v) => `<option value="${esc(v)}">`).join('');
+  fill('l-triples', s.triples);
+  fill('l-platforms', s.platforms);
+  fill('l-bases', ['Target', ...s.base_classes.map((b) => b.cls)]);
+
+  $('f-profiles').appendChild(profileRow());
+  $('add-profile').onclick = () => $('f-profiles').appendChild(profileRow());
+  $('add-loader').onclick = () => $('f-loaders').appendChild(loaderRow());
+  $('target-filter').oninput = renderTargetList;
+  $('component-filter').oninput = renderComponentList;
+  renderTargetList();
+  renderComponentList();
+  renderPicks();
+})();
+</script>
+</body>
+</html>

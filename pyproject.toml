@@ -1,0 +1,20 @@
+[build-system]
+requires = ["setuptools>=64"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "bb-explorer"
+version = "0.1.0"
+description = "Explore bb-runtimes components and generate target definitions"
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = ["rts_prebuilder", "bb_runtimes_targets_gen", "libadalang"]
+
+[project.scripts]
+bb-explorer = "component_explorer.__main__:main"
+
+[tool.setuptools.packages.find]
+include = ["component_explorer*"]
+
+[tool.setuptools.package-data]
+component_explorer = ["ui.html"]

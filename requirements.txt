@@ -1,0 +1,8 @@
+#
+# Copyright (C) 2026, AdaCore
+#
+
+# libadalang is not on PyPI: it ships with a GNAT install. Either run the
+# explorer under the Python that comes with GNAT, or add libadalang's
+# site-packages to PYTHONPATH.
+libadalang

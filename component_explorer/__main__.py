@@ -1,0 +1,109 @@
+#
+# Copyright (C) 2026, AdaCore
+#
+
+"""Entry point of the component explorer."""
+
+from __future__ import annotations
+
+import argparse
+import os
+import sys
+from pathlib import Path
+
+
+def env_search_paths() -> list[Path]:
+    """The GCC and GNAT checkouts ``BB_RUNTIMES_SOURCE_PATH`` points at, when
+    they exist. Most runtime units come from there, and without them the file
+    contents and the Ada unit names are missing from the page."""
+    raw = os.environ.get("BB_RUNTIMES_SOURCE_PATH", "")
+    return [path for path in (Path(p) for p in raw.split(":") if p) if path.is_dir()]
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(
+        prog="bb-explorer",
+        description="Browse what every component provides, and build a target "
+        "definition by picking implementations.",
+    )
+    parser.add_argument(
+        "--bb-runtimes",
+        required=True,
+        type=Path,
+        help="Path to the bb-runtimes checkout to explore.",
+    )
+    parser.add_argument(
+        "--source-search-path",
+        action="append",
+        default=[],
+        type=Path,
+        help="Extra directory to search for source files (repeatable). The "
+        "repo's src/ is always searched.",
+    )
+    parser.add_argument(
+        "--port",
+        type=int,
+        default=8765,
+        help="Port to listen on. When busy, the next free one is used; 0 lets "
+        "the OS pick.",
+    )
+    parser.add_argument(
+        "--strict-port",
+        action="store_true",
+        help="Fail instead of moving to the next free port.",
+    )
+    parser.add_argument(
+        "--allow-write",
+        action="store_true",
+        help="Let the page write a generated target module to disk. Off by "
+        "default: the page otherwise only shows the code for you to copy.",
+    )
+    args = parser.parse_args(argv)
+
+    repo_root = args.bb_runtimes.expanduser().resolve()
+    if not (repo_root / "src").is_dir():
+        parser.error(f"{repo_root} has no src/ directory")
+
+    from component_explorer.catalog import Catalog
+    from component_explorer.server import bind, serve
+
+    roots = [repo_root / "src", *env_search_paths(), *args.source_search_path]
+
+    # Bind first: indexing takes about half a minute, and a busy port must not
+    # cost that before it is reported.
+    server = bind(
+        [repo_root, *roots],
+        args.port,
+        args.allow_write,
+        tries=1 if args.strict_port else 10,
+    )
+    url = f"http://127.0.0.1:{server.server_port}/"
+    print(f"component explorer on {url} (indexing, ~30s before it answers)", flush=True)
+    catalog = Catalog(roots)
+    summary = catalog.summary()
+    variants = [v for slot in summary["slots"] for v in slot["variants"]]
+    found = sum(1 for v in variants if v["resolved"])
+    named = sum(1 for v in variants if v["unit"])
+    print(
+        f"{len(summary['targets'])} targets, {len(summary['components'])} "
+        f"components, {len(summary['slots'])} runtime files, "
+        f"{len(summary['errors'])} errors",
+        flush=True,
+    )
+    print(
+        f"{found} of {len(variants)} files found, {named} Ada units named",
+        flush=True,
+    )
+    if found < len(variants):
+        print(
+            "missing files come from the GCC/GNAT checkouts: point "
+            "BB_RUNTIMES_SOURCE_PATH or --source-search-path at them",
+            flush=True,
+        )
+
+    serve(server, catalog)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
