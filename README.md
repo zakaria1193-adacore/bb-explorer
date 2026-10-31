@@ -6,7 +6,21 @@ carries the one I want.
 
 Use Python 3.12 or later with `libadalang` from a GNAT installation.
 Set `PYTHONPATH` to its site-packages directory if necessary.
-Install the two support packages from the bb-runtimes checkout that you want to explore.
+
+Run the explorer from this checkout with `make`:
+
+```sh
+cd ~/my_repos/bb-explorer
+make
+make run EXPLORER_ARGS="--port 9000"
+make run BB_RUNTIMES=~/work/toolchain/bb-smp EXPLORER_ARGS="--allow-write"
+```
+
+`BB_RUNTIMES` defaults to `~/work/toolchain/bb-smp`.
+`PYTHON` selects the Python interpreter and defaults to `python3`.
+The Makefile uses the support packages directly from the selected checkout and preserves your existing `PYTHONPATH`.
+
+To install the command instead, install the support packages from the checkout that you want to explore:
 
 ```sh
 cd ~/my_repos/bb-explorer
