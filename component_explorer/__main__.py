@@ -20,6 +20,18 @@ def env_search_paths() -> list[Path]:
     return [path for path in (Path(p) for p in raw.split(":") if p) if path.is_dir()]
 
 
+def show_indexing_progress(completed: int, total: int) -> None:
+    width = 24
+    filled = width * completed // total if total else width
+    bar = "#" * filled + "-" * (width - filled)
+    print(
+        f"\rIndexing targets [{bar}] {completed:>{len(str(total))}}/{total}",
+        end="\n" if completed == total else "",
+        file=sys.stderr,
+        flush=True,
+    )
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         prog="bb-explorer",
@@ -128,7 +140,11 @@ def main(argv: list[str] | None = None) -> int:
     print(f"component explorer on {url} (indexing)", flush=True)
     if args.sample_variants is not None:
         print(f"Sampling up to {args.sample_variants} variants per generator", flush=True)
-    catalog = Catalog(roots, sample_variants=args.sample_variants)
+    catalog = Catalog(
+        roots,
+        sample_variants=args.sample_variants,
+        on_progress=show_indexing_progress if sys.stderr.isatty() else None,
+    )
     summary = catalog.summary()
     variants = [v for slot in summary["slots"] for v in slot["variants"]]
     found = sum(1 for v in variants if v["resolved"])

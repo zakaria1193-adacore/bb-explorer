@@ -19,7 +19,7 @@ from __future__ import annotations
 
 import inspect
 import subprocess
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field, fields
 from pathlib import Path
 from random import Random
@@ -289,7 +289,11 @@ class Catalog:
     """The whole index, built once and served read-only."""
 
     def __init__(
-        self, search_paths: list[Path], *, sample_variants: int | None = None
+        self,
+        search_paths: list[Path],
+        *,
+        sample_variants: int | None = None,
+        on_progress: Callable[[int, int], None] | None = None,
     ) -> None:
         engine_interface.self_register()
         self.resolver = get_resolver()
@@ -320,7 +324,7 @@ class Catalog:
         self._git: dict[Path, dict[str, Any]] = {}
         """Repository root to its revision and dirty flag."""
 
-        self._build(sample_variants)
+        self._build(sample_variants, on_progress)
 
     def _resolve(self, unresolved: str) -> str | None:
         """On-disk path of a source, or None when it is not under the search paths."""
@@ -433,8 +437,15 @@ class Catalog:
         info.entry_runs[key] = info.entry_runs.get(key, 0) + 1
         info.cur_hits[key] = info.cur_hits.get(key, 0) + 1
 
-    def _build(self, sample_variants: int | None) -> None:
-        for target in all_targets(sample_variants):
+    def _build(
+        self,
+        sample_variants: int | None,
+        on_progress: Callable[[int, int], None] | None,
+    ) -> None:
+        targets = all_targets(sample_variants)
+        for completed, target in enumerate(targets):
+            if on_progress is not None:
+                on_progress(completed, len(targets))
             try:
                 profiles = target.profiles
             except Exception as exc:
@@ -452,6 +463,9 @@ class Catalog:
 
         for info in self.components.values():
             _close_target(info)
+
+        if on_progress is not None:
+            on_progress(len(targets), len(targets))
 
     def _record_target_classes(self, klass: type) -> None:
         """The class and the ones it derives from, as far as they are defined
