@@ -2,5 +2,4 @@
 # Copyright (C) 2026, AdaCore
 #
 
-# Run ./install-prerquisites.sh to install the Alire build in your virtual environment.
-libadalang
+libadalang==27.1rc20261126

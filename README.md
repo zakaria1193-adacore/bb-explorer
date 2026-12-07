@@ -6,9 +6,14 @@ sources and drafting a target definition for a new board.
 ## Running BB Explorer
 
 Use Python 3.12 or later and a `bb-runtimes` checkout. Set `BB_RUNTIMES` to
-your checkout path if it differs from `~/work/toolchain/bb-smp`. To build
-Libadalang, the setup script requires Linux, Alire (`alr`), and GMP development
-files (`libgmp-dev` on Debian and Ubuntu).
+your checkout path if it differs from `~/work/toolchain/bb-smp`.
+
+On Ubuntu, install support for Python virtual environments.
+
+```sh
+sudo apt update
+sudo apt install python3-venv
+```
 
 From the BB Explorer checkout, run these commands. Include the runtime
 checkout's `src/` directory so you can browse its source files.

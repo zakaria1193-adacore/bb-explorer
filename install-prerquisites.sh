@@ -70,34 +70,11 @@ for package in rts_prebuilder bb_runtimes_targets_gen; do
     run "$python" -m pip install --editable "$project"
 done
 
-if can_import libadalang; then
-    install_explorer
-    exit 0
+if ! can_import libadalang; then
+    ensure_pip
+    run "$python" -m pip install --index-url https://pypi.org/simple \
+        --only-binary=:all: --force-reinstall \
+        --requirement "$explorer_project/requirements.txt"
+    run "$python" -I -c 'import libadalang; libadalang.AnalysisContext()'
 fi
-
-[[ $(uname -s) == Linux ]] || fail 'The Alire build in this script requires Linux.'
-command -v alr >/dev/null || fail 'Put Alire (alr) on PATH to install Libadalang.'
-
-build_dir=$(mktemp -d)
-trap 'rm -rf -- "$build_dir"' EXIT
-cd "$build_dir"
-run alr --non-interactive get libadalang=26.0.0
-cd libadalang_26.0.0_*/
-run alr --non-interactive build --release -- -XLIBRARY_TYPE=relocatable
-library=lib/relocatable/prod/libadalang.so
-library_paths=$(ldd "$library" | sed -n 's|.*=> \(/.*\)/[^/]* (0x.*|\1|p' | sort -u | paste -sd:)
-run cp "$library" python/libadalang/
-
-# The repaired wheel carries the shared libraries from the temporary build.
-run "$python" -m venv "$build_dir/tools"
-tools_python="$build_dir/tools/bin/python"
-run "$tools_python" -m pip install --index-url https://pypi.org/simple auditwheel patchelf
-run "$tools_python" -m pip wheel --wheel-dir "$build_dir/wheels" ./python
-run env "PATH=$build_dir/tools/bin:$PATH" \
-    "LD_LIBRARY_PATH=$library_paths${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" \
-    "$build_dir/tools/bin/auditwheel" repair --wheel-dir "$build_dir/repaired" \
-    "$build_dir"/wheels/*.whl
-ensure_pip
-run "$python" -m pip install --force-reinstall "$build_dir"/repaired/*.whl
-run "$python" -I -c 'import libadalang; libadalang.AnalysisContext()'
 install_explorer
