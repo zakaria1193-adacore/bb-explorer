@@ -4,13 +4,20 @@ A local web UI over the component model. It answers the question a new board
 port starts with: this runtime file has several implementations, which component
 carries the one I want.
 
-Use Python 3.12 or later with `libadalang` from a GNAT installation.
-Set `PYTHONPATH` to its site-packages directory if necessary.
+Use Python 3.12 or later. Run the setup script in an active virtual environment.
+The script installs only missing packages. It uses `BB_RUNTIMES` for the two
+runtime packages and the [Libadalang Alire crate](https://alire.ada.dev/crates/libadalang)
+for the Python bindings.
+The Alire build requires Linux, `alr` on `PATH`, and GMP development files
+(`libgmp-dev` on Ubuntu and Debian).
 
 Run the explorer from this checkout with `make`:
 
 ```sh
 cd ~/my_repos/bb-explorer
+python3 -m venv .venv
+. .venv/bin/activate
+./install-prerquisites.sh
 make
 make run EXPLORER_ARGS="--port 9000"
 make run BB_RUNTIMES=~/work/toolchain/bb-smp EXPLORER_ARGS="--allow-write"
@@ -20,15 +27,12 @@ make run BB_RUNTIMES=~/work/toolchain/bb-smp EXPLORER_ARGS="--allow-write"
 `PYTHON` selects the Python interpreter and defaults to `python3`.
 The Makefile uses the support packages directly from the selected checkout and preserves your existing `PYTHONPATH`.
 
-To install the command instead, install the support packages from the checkout that you want to explore:
+To install the `bb-explorer` command, run these commands in the same virtual environment.
 
 ```sh
 cd ~/my_repos/bb-explorer
-export BB_RUNTIMES=~/work/toolchain/bb-smp
-python3 -m pip install -e "$BB_RUNTIMES/support/rts_prebuilder_project" \
-    -e "$BB_RUNTIMES/support/bb_runtimes_targets_gen"
 python3 -m pip install --no-deps -e .
-bb-explorer --bb-runtimes "$BB_RUNTIMES"
+bb-explorer --bb-runtimes ~/work/toolchain/bb-smp
 ```
 
 The server listens at `http://127.0.0.1:8765/` by default.
@@ -99,10 +103,7 @@ written.
 Slots come from `SourceFile.dest_path`, which the model already strips the
 variant marker from, so grouping the variants needs no Ada parsing.
 
-Unit names do need reading the source, and libadalang reads them. It ships
-with a GNAT install, so either run the explorer under the Python that comes
-with GNAT or put libadalang's site-packages on `PYTHONPATH`. See
-`requirements.txt`.
+Libadalang reads Ada unit names from the source files.
 
 The explorer reads `BB_RUNTIMES_SOURCE_PATH` at startup, so the GCC and GNAT
 checkouts it points at are searched like `src/`. Without them most files show

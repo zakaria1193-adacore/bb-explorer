@@ -18,13 +18,12 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
-try:  # libadalang ships with a GNAT install, not with this repo.
+try:
     import libadalang as lal
-except ImportError as exc:  # pragma: no cover - depends on the environment
+except (ImportError, OSError) as exc:  # pragma: no cover - depends on the environment
     raise ImportError(
-        "the component explorer needs libadalang, which comes with a GNAT "
-        "install: put its site-packages on PYTHONPATH, or run under the "
-        "Python that ships with GNAT"
+        "The explorer could not import libadalang. Activate your virtual "
+        "environment and run ./install-prerquisites.sh from the bb-explorer checkout."
     ) from exc
 
 
