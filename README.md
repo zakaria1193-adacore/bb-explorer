@@ -5,23 +5,28 @@ sources and drafting a target definition for a new board.
 
 ## Running BB Explorer
 
-Use Python 3.12 or later and a `bb-runtimes` checkout. If the checkout is
-outside `~/work/toolchain/bb-smp`, export `BB_RUNTIMES` with its path. To build
+Use Python 3.12 or later and a `bb-runtimes` checkout. Set `BB_RUNTIMES` to
+your checkout path if it differs from `~/work/toolchain/bb-smp`. To build
 Libadalang, the setup script requires Linux, Alire (`alr`), and GMP development
 files (`libgmp-dev` on Debian and Ubuntu).
 
-From the BB Explorer checkout, run these commands:
+From the BB Explorer checkout, run these commands. Include the runtime
+checkout's `src/` directory so you can browse its source files.
 
 ```sh
+export BB_RUNTIMES="${BB_RUNTIMES:-$HOME/work/toolchain/bb-smp}"
 python3 -m venv .venv
 . .venv/bin/activate
 ./install-prerquisites.sh
-make run
+make run EXPLORER_ARGS="--source-search-path \"$BB_RUNTIMES/src\""
 ```
 
 Open the URL printed by the server. The default is `http://127.0.0.1:8765/`.
-With the virtual environment active, you can also start the server with
-`bb-explorer`.
+You can also use the installed `bb-explorer` command in the virtual environment.
+
+```sh
+bb-explorer --source-search-path "$BB_RUNTIMES/src"
+```
 
 ## Browsing runtimes and drafting targets
 
@@ -31,20 +36,28 @@ With the virtual environment active, you can also start the server with
 - **Build a target** generates a target definition from your selections.
   Use **Inherit in new target** on an existing target to use it as a base.
 
-## Adding source directories
+## Adding sources from an installed toolchain
 
-The explorer searches the runtime checkout's `src/` directory automatically.
-Use `--source-search-path` to add another source directory:
-
-```sh
-bb-explorer --source-search-path /path/to/extra/sources
-```
-
-AdaCore developers can also supply GNAT and GCC checkouts. Each option is
-optional:
+Repeat `--source-search-path` for the installed runtime's source directories.
+For example, set `TOOLCHAIN` to your Arm toolchain installation path. Select
+the runtime that matches your target and profile.
 
 ```sh
-make run EXPLORER_ARGS="--gnat-dir /path/to/gnat --gcc-dir /path/to/gcc"
+TOOLCHAIN=/path/to/arm-elf
+RUNTIME="$TOOLCHAIN/arm-eabi/lib/gnat/embedded-rpi-pico-smp"
+bb-explorer --source-search-path "$BB_RUNTIMES/src" \
+    --source-search-path "$RUNTIME/gnat" \
+    --source-search-path "$RUNTIME/gnarl"
 ```
 
 Run `bb-explorer --help` for all options.
+
+## Note for AdaCore developers
+
+Use `--gnat-dir` and `--gcc-dir` to add GNAT and GCC source checkouts.
+Each option is optional.
+
+```sh
+bb-explorer --source-search-path "$BB_RUNTIMES/src" \
+    --gnat-dir /path/to/gnat --gcc-dir /path/to/gcc
+```
