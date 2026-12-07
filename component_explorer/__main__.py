@@ -53,12 +53,21 @@ def main(argv: list[str] | None = None) -> int:
         help="Fail instead of moving to the next free port.",
     )
     parser.add_argument(
+        "--sample-variants",
+        type=int,
+        metavar="COUNT",
+        help="Index at most COUNT variants per generator using a repeatable "
+        "sample. The catalog can miss contributions from omitted variants.",
+    )
+    parser.add_argument(
         "--allow-write",
         action="store_true",
         help="Let the page write a generated target module to disk. Off by "
         "default: the page otherwise only shows the code for you to copy.",
     )
     args = parser.parse_args(argv)
+    if args.sample_variants is not None and args.sample_variants < 1:
+        parser.error("--sample-variants requires a positive count")
 
     repo_root = args.bb_runtimes.expanduser().resolve()
     if not (repo_root / "src").is_dir():
@@ -78,8 +87,10 @@ def main(argv: list[str] | None = None) -> int:
         tries=1 if args.strict_port else 10,
     )
     url = f"http://127.0.0.1:{server.server_port}/"
-    print(f"component explorer on {url} (indexing, ~30s before it answers)", flush=True)
-    catalog = Catalog(roots)
+    print(f"component explorer on {url} (indexing)", flush=True)
+    if args.sample_variants is not None:
+        print(f"Sampling up to {args.sample_variants} variants per generator", flush=True)
+    catalog = Catalog(roots, sample_variants=args.sample_variants)
     summary = catalog.summary()
     variants = [v for slot in summary["slots"] for v in slot["variants"]]
     found = sum(1 for v in variants if v["resolved"])

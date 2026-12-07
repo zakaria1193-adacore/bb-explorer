@@ -6,9 +6,8 @@
 
 The explorer answers two questions, and both need the same sweep: which
 components provide a given runtime file (so a new target can pick one), and what
-an existing target ends up with. So every target is instantiated, every profile
-it offers is walked, and each node's *own* contribution is recorded against the
-slot it fills.
+an existing target ends up with. The index records each node's *own*
+contribution for every profile of each selected target.
 
 A slot is the installed file name (``SourceFile.dest_path``), which already has
 the ``__variant`` marker stripped. That is what makes the view possible without
@@ -23,6 +22,7 @@ import subprocess
 from collections.abc import Sequence
 from dataclasses import dataclass, field, fields
 from pathlib import Path
+from random import Random
 from typing import Any, cast
 
 from bb_runtimes_targets_gen.concrete_infrastructure.engine_interface import (
@@ -124,14 +124,18 @@ class VariantInfo:
     """Ada unit the file declares, when it is Ada and was found on disk."""
 
 
-def all_targets() -> list[AbstractTarget]:
-    """Every target the repo defines, generator variants included."""
+def all_targets(sample_variants: int | None = None) -> list[AbstractTarget]:
+    """Return all direct targets and up to sample_variants variants per generator."""
     out: list[AbstractTarget] = []
     for item in TARGETS:
         if isinstance(item, AbstractTarget):
             out.append(item)
         elif isinstance(item, AbstractTargetGenerator):
-            out += [item.instantiate(v) for v in item.generate_variants()]
+            variants = list(item.generate_variants())
+            if sample_variants is not None and len(variants) > sample_variants:
+                indices = Random(0).sample(range(len(variants)), sample_variants)
+                variants = [variants[index] for index in sorted(indices)]
+            out.extend(item.instantiate(variant) for variant in variants)
     return out
 
 
@@ -284,7 +288,9 @@ def _source_of_class(klass: type) -> tuple[str, int | None]:
 class Catalog:
     """The whole index, built once and served read-only."""
 
-    def __init__(self, search_paths: list[Path]) -> None:
+    def __init__(
+        self, search_paths: list[Path], *, sample_variants: int | None = None
+    ) -> None:
         engine_interface.self_register()
         self.resolver = get_resolver()
         if search_paths:
@@ -314,7 +320,7 @@ class Catalog:
         self._git: dict[Path, dict[str, Any]] = {}
         """Repository root to its revision and dirty flag."""
 
-        self._build()
+        self._build(sample_variants)
 
     def _resolve(self, unresolved: str) -> str | None:
         """On-disk path of a source, or None when it is not under the search paths."""
@@ -427,8 +433,8 @@ class Catalog:
         info.entry_runs[key] = info.entry_runs.get(key, 0) + 1
         info.cur_hits[key] = info.cur_hits.get(key, 0) + 1
 
-    def _build(self) -> None:
-        for target in all_targets():
+    def _build(self, sample_variants: int | None) -> None:
+        for target in all_targets(sample_variants):
             try:
                 profiles = target.profiles
             except Exception as exc:
