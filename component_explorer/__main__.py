@@ -52,12 +52,22 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="Fail instead of moving to the next free port.",
     )
-    parser.add_argument(
+    variant_options = parser.add_mutually_exclusive_group()
+    variant_options.add_argument(
         "--sample-variants",
         type=int,
+        default=20,
         metavar="COUNT",
         help="Index at most COUNT variants per generator using a repeatable "
-        "sample. The catalog can miss contributions from omitted variants.",
+        "sample (default: %(default)s). The catalog can miss contributions "
+        "from omitted variants.",
+    )
+    variant_options.add_argument(
+        "--all-variants",
+        dest="sample_variants",
+        action="store_const",
+        const=None,
+        help="Index every variant from every generator.",
     )
     parser.add_argument(
         "--allow-write",
