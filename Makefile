@@ -6,4 +6,4 @@ EXPLORER_ARGS ?=
 
 run:
 	PYTHONPATH="$(CURDIR):$(BB_RUNTIMES)/support/rts_prebuilder_project:$(BB_RUNTIMES)/support/bb_runtimes_targets_gen$${PYTHONPATH:+:$$PYTHONPATH}" \
-	    $(PYTHON) -m component_explorer --bb-runtimes "$(BB_RUNTIMES)" $(EXPLORER_ARGS)
+	    $(PYTHON) -m component_explorer $(EXPLORER_ARGS)

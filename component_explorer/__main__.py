@@ -39,12 +39,6 @@ def main(argv: list[str] | None = None) -> int:
         "definition by picking implementations.",
     )
     parser.add_argument(
-        "--bb-runtimes",
-        required=True,
-        type=Path,
-        help="Path to the bb-runtimes checkout to explore.",
-    )
-    parser.add_argument(
         "--gnat-dir",
         type=Path,
         help="Path to a GNAT checkout. Search it before the source search paths.",
@@ -59,8 +53,8 @@ def main(argv: list[str] | None = None) -> int:
         action="append",
         default=[],
         type=Path,
-        help="Extra directory to search for source files (repeatable). The "
-        "repo's src/ is always searched.",
+        help="Additional source directory (repeatable). The explorer "
+        "automatically searches src/ when the target package comes from a checkout.",
     )
     parser.add_argument(
         "--port",
@@ -101,10 +95,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.sample_variants is not None and args.sample_variants < 1:
         parser.error("--sample-variants requires a positive count")
 
-    repo_root = args.bb_runtimes.expanduser().resolve()
-    if not (repo_root / "src").is_dir():
-        parser.error(f"{repo_root} has no src/ directory")
-
+    import bb_runtimes_targets_gen
     from rts_prebuilder.end_user_data.gnat_gcc_dir_selector import (
         set_gccdir,
         set_gnatdir,
@@ -125,12 +116,22 @@ def main(argv: list[str] | None = None) -> int:
     from component_explorer.catalog import Catalog
     from component_explorer.server import bind, serve
 
-    roots = [repo_root / "src", *env_search_paths(), *args.source_search_path]
+    roots = [
+        *env_search_paths(),
+        *(path.expanduser() for path in args.source_search_path),
+    ]
+    checkout_roots = []
+    package_dir = Path(bb_runtimes_targets_gen.__file__).resolve().parent
+    if package_dir.parts[-3:-1] == ("support", "bb_runtimes_targets_gen"):
+        checkout = package_dir.parents[2]
+        if (checkout / "src").is_dir():
+            roots.insert(0, checkout / "src")
+            checkout_roots.append(checkout)
 
     # Bind first: indexing takes about half a minute, and a busy port must not
     # cost that before it is reported.
     server = bind(
-        [repo_root, *roots],
+        [*checkout_roots, *roots],
         args.port,
         args.allow_write,
         tries=1 if args.strict_port else 10,

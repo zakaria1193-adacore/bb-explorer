@@ -17,6 +17,7 @@ fail() {
     fail 'Activate a Python 3.12 or later virtual environment first.'
 python="$VIRTUAL_ENV/bin/python"
 bb_runtimes=${BB_RUNTIMES:-"$HOME/work/toolchain/bb-smp"}
+explorer_project=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 
 can_import() {
     "$python" -I -c 'import importlib, sys; importlib.import_module(sys.argv[1])' "$1" \
@@ -27,6 +28,33 @@ ensure_pip() {
     if ! "$python" -m pip --version >/dev/null 2>&1; then
         run "$python" -m ensurepip
     fi
+}
+
+install_explorer() {
+    local installed answer
+    installed=$("$python" -I - <<'PYTHON'
+import json
+from importlib.metadata import PackageNotFoundError, distribution
+
+try:
+    explorer = distribution("bb-explorer")
+except PackageNotFoundError:
+    pass
+else:
+    origin = json.loads(explorer.read_text("direct_url.json") or "{}")
+    if not origin.get("dir_info", {}).get("editable", False):
+        print(explorer.version)
+PYTHON
+    )
+    if [[ -n $installed ]]; then
+        printf 'Warning: BB Explorer %s has a non-editable installation.\n' "$installed" >&2
+        printf 'Replace it with an editable installation from %s? [y/N] ' "$explorer_project" >&2
+        if ! IFS= read -r answer || [[ ! $answer =~ ^([yY]|[yY][eE][sS])$ ]]; then
+            return 0
+        fi
+    fi
+    ensure_pip
+    run "$python" -m pip install --no-deps --editable "$explorer_project"
 }
 
 for package in rts_prebuilder bb_runtimes_targets_gen; do
@@ -43,6 +71,7 @@ for package in rts_prebuilder bb_runtimes_targets_gen; do
 done
 
 if can_import libadalang; then
+    install_explorer
     exit 0
 fi
 
@@ -71,3 +100,4 @@ run env "PATH=$build_dir/tools/bin:$PATH" \
 ensure_pip
 run "$python" -m pip install --force-reinstall "$build_dir"/repaired/*.whl
 run "$python" -I -c 'import libadalang; libadalang.AnalysisContext()'
+install_explorer

@@ -5,9 +5,11 @@ port starts with: this runtime file has several implementations, which component
 carries the one I want.
 
 Use Python 3.12 or later. Run the setup script in an active virtual environment.
-The script installs only missing packages. It uses `BB_RUNTIMES` for the two
-runtime packages and the [Libadalang Alire crate](https://alire.ada.dev/crates/libadalang)
-for the Python bindings.
+The script installs BB Explorer in editable mode. It asks before replacing an
+existing non-editable installation. For missing dependencies, it uses
+`BB_RUNTIMES` for the two runtime packages and the
+[Libadalang Alire crate](https://alire.ada.dev/crates/libadalang) for the Python
+bindings.
 The Alire build requires Linux, `alr` on `PATH`, and GMP development files
 (`libgmp-dev` on Ubuntu and Debian).
 
@@ -27,21 +29,18 @@ make run BB_RUNTIMES=~/work/toolchain/bb-smp EXPLORER_ARGS="--allow-write"
 `PYTHON` selects the Python interpreter and defaults to `python3`.
 The Makefile uses the support packages directly from the selected checkout and preserves your existing `PYTHONPATH`.
 
-To install the `bb-explorer` command, run these commands in the same virtual environment.
+Run the installed command in the same virtual environment.
 
 ```sh
-cd ~/my_repos/bb-explorer
-python3 -m pip install --no-deps -e .
-bb-explorer --bb-runtimes ~/work/toolchain/bb-smp
+bb-explorer
 ```
 
 The server listens at `http://127.0.0.1:8765/` by default.
 You can also launch it with `python3 -m component_explorer` and the same arguments.
 
 ```sh
-bb-explorer --bb-runtimes "$BB_RUNTIMES" --port 9000
-bb-explorer --bb-runtimes "$BB_RUNTIMES" \
-    --gnat-dir ~/work/toolchain/gnat --gcc-dir ~/work/toolchain/gcc
+bb-explorer --port 9000
+bb-explorer --source-search-path ~/work/toolchain/bb-smp/src
 ```
 
 The port is taken before anything else, and the URL is printed straight away so
@@ -106,7 +105,12 @@ variant marker from, so grouping the variants needs no Ada parsing.
 
 Libadalang reads Ada unit names from the source files.
 
+When the target package comes from a checkout, the explorer automatically
+searches that checkout's `src/` directory. Use `--source-search-path` or
+`BB_RUNTIMES_SOURCE_PATH` to add source directories.
+
+The GNAT and GCC checkout options are for AdaCore developers only.
+
 Use `--gnat-dir` to search the GNAT manifest and runtime libraries. Use
 `--gcc-dir` to search paths relative to the GCC checkout. Both options are
-optional. Use `--source-search-path` or `BB_RUNTIMES_SOURCE_PATH` for extra
-source directories.
+optional.
