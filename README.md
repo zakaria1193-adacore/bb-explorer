@@ -40,7 +40,8 @@ You can also launch it with `python3 -m component_explorer` and the same argumen
 
 ```sh
 bb-explorer --bb-runtimes "$BB_RUNTIMES" --port 9000
-bb-explorer --bb-runtimes "$BB_RUNTIMES" --source-search-path ~/work/toolchain/gnat --allow-write
+bb-explorer --bb-runtimes "$BB_RUNTIMES" \
+    --gnat-dir ~/work/toolchain/gnat --gcc-dir ~/work/toolchain/gcc
 ```
 
 The port is taken before anything else, and the URL is printed straight away so
@@ -105,6 +106,7 @@ variant marker from, so grouping the variants needs no Ada parsing.
 
 Libadalang reads Ada unit names from the source files.
 
-The explorer reads `BB_RUNTIMES_SOURCE_PATH` at startup, so the GCC and GNAT
-checkouts it points at are searched like `src/`. Without them most files show
-as not found, and they have no unit name either.
+Use `--gnat-dir` to search the GNAT manifest and runtime libraries. Use
+`--gcc-dir` to search paths relative to the GCC checkout. Both options are
+optional. Use `--source-search-path` or `BB_RUNTIMES_SOURCE_PATH` for extra
+source directories.

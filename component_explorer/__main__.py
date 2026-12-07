@@ -33,6 +33,16 @@ def main(argv: list[str] | None = None) -> int:
         help="Path to the bb-runtimes checkout to explore.",
     )
     parser.add_argument(
+        "--gnat-dir",
+        type=Path,
+        help="Path to a GNAT checkout. Search it before the source search paths.",
+    )
+    parser.add_argument(
+        "--gcc-dir",
+        type=Path,
+        help="Path to a GCC checkout. Search it after the source search paths.",
+    )
+    parser.add_argument(
         "--source-search-path",
         action="append",
         default=[],
@@ -83,6 +93,23 @@ def main(argv: list[str] | None = None) -> int:
     if not (repo_root / "src").is_dir():
         parser.error(f"{repo_root} has no src/ directory")
 
+    from rts_prebuilder.end_user_data.gnat_gcc_dir_selector import (
+        set_gccdir,
+        set_gnatdir,
+    )
+
+    read_roots = []
+    for option, path, configure in (
+        ("--gnat-dir", args.gnat_dir, set_gnatdir),
+        ("--gcc-dir", args.gcc_dir, set_gccdir),
+    ):
+        if path is not None:
+            path = path.expanduser().resolve()
+            if not path.is_dir():
+                parser.error(f"{option} requires an existing directory: {path}")
+            configure(path)
+            read_roots.append(path)
+
     from component_explorer.catalog import Catalog
     from component_explorer.server import bind, serve
 
@@ -95,6 +122,7 @@ def main(argv: list[str] | None = None) -> int:
         args.port,
         args.allow_write,
         tries=1 if args.strict_port else 10,
+        read_roots=read_roots,
     )
     url = f"http://127.0.0.1:{server.server_port}/"
     print(f"component explorer on {url} (indexing)", flush=True)
@@ -117,8 +145,9 @@ def main(argv: list[str] | None = None) -> int:
     )
     if found < len(variants):
         print(
-            "missing files come from the GCC/GNAT checkouts: point "
-            "BB_RUNTIMES_SOURCE_PATH or --source-search-path at them",
+            "For GNAT and GCC checkouts, use --gnat-dir and --gcc-dir. "
+            "For extra source directories, use BB_RUNTIMES_SOURCE_PATH "
+            "or --source-search-path.",
             flush=True,
         )
 

@@ -14,6 +14,7 @@ from __future__ import annotations
 import errno
 import inspect
 import json
+from collections.abc import Sequence
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any, cast, override
@@ -59,9 +60,12 @@ class ExplorerServer(ThreadingHTTPServer):
         address: tuple[str, int],
         roots: list[Path],
         allow_write: bool,
+        *,
+        read_roots: Sequence[Path] = (),
     ) -> None:
         super().__init__(address, Handler)
-        self.roots = [r.resolve() for r in roots]
+        self.write_roots = [r.resolve() for r in roots]
+        self.read_roots = [*self.write_roots, *(r.resolve() for r in read_roots)]
         self.allow_write = allow_write
 
 
@@ -90,14 +94,10 @@ class Handler(BaseHTTPRequestHandler):
     def _error(self, message: str, code: int = 400) -> None:
         self._json({"error": message}, code)
 
-    def _under_roots(self, path: Path) -> bool:
-        """Whether a file may be read: only what the search paths cover.
-
-        The server binds to localhost, but it still reads arbitrary paths on
-        request, so the roots the tool was started with are the boundary.
-        """
+    @staticmethod
+    def _under_roots(path: Path, roots: list[Path]) -> bool:
         resolved = path.resolve()
-        return any(resolved.is_relative_to(root) for root in self.explorer.roots)
+        return any(resolved.is_relative_to(root) for root in roots)
 
     # --- routes --------------------------------------------------------------
 
@@ -136,7 +136,7 @@ class Handler(BaseHTTPRequestHandler):
             self._error("missing path")
             return
         path = Path(raw)
-        if not self._under_roots(path):
+        if not self._under_roots(path, self.explorer.read_roots):
             self._error("path outside the tool's source roots", 403)
             return
         if not path.is_file():
@@ -206,7 +206,7 @@ class Handler(BaseHTTPRequestHandler):
             self._error("server started without --allow-write", 403)
             return
         path = Path(payload.get("path", ""))
-        if not path.name or not self._under_roots(path):
+        if not path.name or not self._under_roots(path, self.explorer.write_roots):
             self._error("path outside the tool's source roots", 403)
             return
         if path.exists():
@@ -218,7 +218,12 @@ class Handler(BaseHTTPRequestHandler):
 
 
 def bind(
-    roots: list[Path], port: int, allow_write: bool, tries: int = 10
+    roots: list[Path],
+    port: int,
+    allow_write: bool,
+    tries: int = 10,
+    *,
+    read_roots: Sequence[Path] = (),
 ) -> ExplorerServer:
     """Take a port, moving up to the next free one when it is busy.
 
@@ -232,7 +237,9 @@ def bind(
     last: OSError | None = None
     for candidate in range(port, port + max(tries, 1)):
         try:
-            return ExplorerServer(("127.0.0.1", candidate), roots, allow_write)
+            return ExplorerServer(
+                ("127.0.0.1", candidate), roots, allow_write, read_roots=read_roots
+            )
         except OSError as exc:
             if exc.errno != errno.EADDRINUSE or port == 0:
                 raise
